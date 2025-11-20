@@ -1,0 +1,14 @@
+.git
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+venv/
+.vscode
+.idea
+test_audio/
+generate_test_audio.py
+test_concurrent.py
+*.yaml
+*.yml
+*.md

@@ -1,0 +1,96 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: whisper-stt
+  namespace: default
+  labels:
+    app: whisper-stt
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: whisper-stt
+  template:
+    metadata:
+      labels:
+        app: whisper-stt
+    spec:
+      # Schedule on Jetson Orin Nano node
+      nodeSelector:
+        kubernetes.io/hostname: orin
+
+      # Use NVIDIA container runtime for CUDA support
+      runtimeClassName: nvidia
+
+      containers:
+      - name: whisper
+        image: [YOUR REGISTRY]:5000/whisper-stt:latest
+        imagePullPolicy: Always
+
+        ports:
+        - containerPort: 8000
+          name: http
+          protocol: TCP
+
+        env:
+        - name: MODEL_SIZE
+          value: "tiny"
+        - name: DEVICE
+          value: "cuda"
+
+        resources:
+          requests:
+            memory: "2Gi"
+            cpu: "2"
+            nvidia.com/gpu: "1"  # Request GPU access
+          limits:
+            memory: "6Gi"  # Jetson Orin Nano has 4-8GB shared memory
+            cpu: "4"
+            nvidia.com/gpu: "1"  # Limit to 1 GPU
+
+        # Liveness probe - check if container is healthy
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 120  # Wait for model loading
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 3
+
+        # Readiness probe - check if ready to serve traffic
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8000
+          initialDelaySeconds: 5  # Start checking quickly
+          periodSeconds: 5
+          timeoutSeconds: 5
+          failureThreshold: 12  # Allow up to 1 minute of failures (12 * 5s)
+
+        volumeMounts:
+        # Cache models to avoid re-downloading
+        - name: model-cache
+          mountPath: /app/models
+        # Mount CUDA libraries from host
+        - name: cuda-libs
+          mountPath: /usr/local/cuda
+          readOnly: true
+        - name: tegra-libs
+          mountPath: /usr/lib/aarch64-linux-gnu
+          readOnly: true
+
+      volumes:
+      - name: model-cache
+        hostPath:
+          path: /var/lib/whisper-models
+          type: DirectoryOrCreate
+      - name: cuda-libs
+        hostPath:
+          path: /usr/local/cuda
+          type: Directory
+      - name: tegra-libs
+        hostPath:
+          path: /usr/lib/aarch64-linux-gnu
+          type: Directory
+
